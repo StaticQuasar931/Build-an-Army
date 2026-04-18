@@ -13,6 +13,7 @@
         padding: 0;
         margin: 0;
         overflow: hidden;
+        overscroll-behavior: none;
         -webkit-touch-callout: none;
         -webkit-user-select: none;
         -khtml-user-select: none;
@@ -35,10 +36,7 @@
         position: fixed;
         inset: 0;
         z-index: 10;
-        background-size: contain;
-        background-position: center;
-        background-repeat: no-repeat;
-        background-color: #000;
+        background: #000;
     }
 
     #unity-loading-bar {
@@ -48,6 +46,19 @@
         transform: translate(-50%, -50%);
         width: min(82vw, 430px);
         text-align: center;
+    }
+
+    #site-logo {
+        margin-bottom: 16px;
+    }
+
+    #site-logo img {
+        display: block;
+        margin: 0 auto;
+        max-width: min(280px, 70vw);
+        max-height: 180px;
+        width: auto;
+        height: auto;
     }
 
     #unity-progress-bar-empty {
@@ -96,6 +107,9 @@
 
 <div id="loading-cover" style="display:none;">
     <div id="unity-loading-bar">
+        <div id="site-logo">
+            <img src="https://cdn.jsdelivr.net/gh/StaticQuasar931/Build-an-Army@main/logo.png" alt="Build an Army">
+        </div>
         <div id="unity-progress-bar-empty" style="display:none;">
             <div id="unity-progress-bar-full"></div>
         </div>
@@ -106,14 +120,13 @@
 <script>
 /* ============================================================
    CDN CONFIG
-   Change only this line if your repo slug is different.
    ============================================================ */
-const BASE_URL   = "https://cdn.jsdelivr.net/gh/StaticQuasar931/Build-an-Army@main";
-const BUILD_URL  = BASE_URL + "/Build";
-const DATA_FILE  = "1.data.br";
-const WASM_FILE  = "1.wasm.br";
-const DATA_PARTS = 3;
-const WASM_PARTS = 9;
+const BASE_URL       = "https://cdn.jsdelivr.net/gh/StaticQuasar931/Build-an-Army@main";
+const BUILD_URL      = BASE_URL + "/Build";
+const DATA_FILE      = "1.data.br";
+const WASM_FILE      = "1.wasm.br";
+const DATA_PARTS     = 3;
+const WASM_PARTS     = 9;
 const FRAMEWORK_FILE = "1.framework.js";
 const LOADER_FILE    = "1.loader.js";
 
@@ -152,12 +165,13 @@ var environmentData = JSON.stringify({
     browser: "Other"
 });
 
-var player   = null;
+var player = null;
 var payments = null;
-
 let ygGameInstance = null;
 
-/* Minimal Yandex-style stub because these exports often expect it */
+/* ============================================================
+   YSDK STUB
+   ============================================================ */
 var ysdk = {
     environment: {
         i18n:    { lang: "en", tld: "com" },
@@ -217,7 +231,6 @@ var ysdk = {
         getEntries: () => Promise.resolve({ entries: [] }),
         setScore: () => {}
     },
-    serverTime: () => Date.now(),
     getPlayer: () => Promise.resolve({
         isAuthorized:    () => false,
         getName:         () => "",
@@ -227,6 +240,7 @@ var ysdk = {
         getData:         () => Promise.resolve({}),
         setData:         () => Promise.resolve()
     }),
+    serverTime: () => Date.now(),
     getPayments: () => Promise.reject(new Error("payments not available")),
     on: () => {}
 };
@@ -243,18 +257,14 @@ function YG2Instance(method, arg) {
 }
 
 /* ============================================================
-   REQUIRED FUNCTIONS
+   REQUIRED STUBS
    ============================================================ */
 function LogStyledMessage(msg, style) {
-    try {
-        console.log("%c" + msg, style || "color:#FFDF73;background:#454545");
-    } catch (e) {
-        console.log(msg);
-    }
+    console.log("%c" + msg, style || "color:#FFDF73;background:#454545");
 }
 
 function FocusGame() {
-    if (!isPausedGame && canvas) canvas.focus();
+    if (!isPausedGame) canvas.focus();
 }
 
 function InitGame() {
@@ -272,11 +282,13 @@ function SetVisibility(visibility) {
 }
 
 function SaveCloud() {}
-
 function LoadCloud() {
     YG2Instance("SetLoadSaves", NO_DATA);
     return Promise.resolve(NO_DATA);
 }
+
+/* This was missing and is the current crash */
+function StickyAdActivity() {}
 
 function RewardedAdvShow(id) {
     YG2Instance("OpenRewardedAdv");
@@ -297,21 +309,20 @@ function InterAdvShow() {
     }, 50);
 }
 
+/* Payments */
 function InitPayments() {
     YG2Instance("PaymentsEntries", NO_DATA);
     return Promise.resolve(NO_DATA);
 }
-
 function BuyPayments(id) {
     YG2Instance("OnPurchaseFailed", id);
     FocusGame();
 }
-
 function ConsumePurchase() {}
 function ConsumePurchases() {}
 
+/* Leaderboard */
 function SetLeaderboard() {}
-
 function GetLeaderboard(nameLB) {
     YG2Instance("LeaderboardEntries", JSON.stringify({
         technoName: nameLB,
@@ -328,11 +339,11 @@ function GetLeaderboard(nameLB) {
         extraDataArray: []
     }));
 }
-
 function EntriesLB() {
     return {};
 }
 
+/* Auth */
 function NotAuthorized() {
     return JSON.stringify({
         playerAuth: "rejected",
@@ -342,22 +353,21 @@ function NotAuthorized() {
         payingStatus: "unknown"
     });
 }
-
 function InitPlayer() {
     const j = NotAuthorized();
     YG2Instance("SetAuth", j);
     return Promise.resolve(j);
 }
-
 function OpenAuthDialog() {}
 
+/* Environment */
 function RequestingEnvironmentData() {
     YG2Instance("SetEnvirData", environmentData);
     return Promise.resolve(environmentData);
 }
 
 /* ============================================================
-   POINTER LOCK FIX
+   POINTER LOCK
    ============================================================ */
 const oRequestPointerLock = Element.prototype.requestPointerLock;
 if (oRequestPointerLock) {
@@ -370,7 +380,7 @@ if (oRequestPointerLock) {
 }
 
 /* ============================================================
-   DOM SETUP
+   SETUP
    ============================================================ */
 const container        = document.querySelector("#unity-container");
 const canvas           = document.querySelector("#unity-canvas");
@@ -379,16 +389,38 @@ const progressBarEmpty = document.querySelector("#unity-progress-bar-empty");
 const progressBarFull  = document.querySelector("#unity-progress-bar-full");
 const spinner          = document.querySelector(".spinner");
 
-loadingCover.style.background = "url('" + BASE_URL + "/logo.png') center / contain no-repeat #000";
 loadingCover.style.display = "";
 
 if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
     container.className = "unity-mobile";
 }
 
-document.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+canvas.addEventListener("mousedown", function(e) {
+    if (e.button === 2) {
+        e.preventDefault();
+        canvas.focus();
+        canvas.requestPointerLock();
+    }
+});
+
+canvas.addEventListener("mouseup", function(e) {
+    if (e.button === 2) {
+        document.exitPointerLock();
+    }
+});
+
+document.addEventListener("pointerlockchange", function() {
+    if (!document.pointerLockElement && ygGameInstance) {
+        try {
+            ygGameInstance.SendMessage("FreeLookCamera", "OnPointerLockLost");
+        } catch (e) {}
+    }
+});
+
 document.addEventListener("visibilitychange", () => SetVisibility(!document.hidden));
-window.addEventListener("blur",  () => SetVisibility(false));
+window.addEventListener("blur", () => SetVisibility(false));
 window.addEventListener("focus", () => SetVisibility(true));
 window.addEventListener("pointerdown", () => {
     FocusGame();
@@ -428,11 +460,8 @@ async function fetchParts(filename, count, startPct, endPct) {
     const chunks = [];
 
     for (let i = 0; i < count; i++) {
-        const partUrl = BUILD_URL + "/" + filename + ".part" + i;
-        const resp = await fetch(partUrl);
-        if (!resp.ok) {
-            throw new Error("HTTP " + resp.status + " - " + partUrl);
-        }
+        const resp = await fetch(`${BUILD_URL}/${filename}.part${i}`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status} - ${BUILD_URL}/${filename}.part${i}`);
         chunks.push(new Uint8Array(await resp.arrayBuffer()));
         setProgress(Math.round(startPct + step * (i + 1)));
     }
@@ -459,17 +488,17 @@ async function fetchParts(filename, count, startPct, endPct) {
         setProgress(2);
 
         const [dataUrl, wasmUrl] = await Promise.all([
-            fetchParts(DATA_FILE, DATA_PARTS, 2, 45),
-            fetchParts(WASM_FILE, WASM_PARTS, 45, 88)
+            fetchParts(DATA_FILE, DATA_PARTS, 2, 50),
+            fetchParts(WASM_FILE, WASM_PARTS, 50, 88)
         ]);
 
         setProgress(92);
 
         const config = {
             dataUrl: dataUrl,
-            frameworkUrl: BUILD_URL + "/" + FRAMEWORK_FILE,
+            frameworkUrl: `${BUILD_URL}/${FRAMEWORK_FILE}`,
             codeUrl: wasmUrl,
-            streamingAssetsUrl: BASE_URL + "/StreamingAssets",
+            streamingAssetsUrl: `${BASE_URL}/StreamingAssets`,
             companyName: "StaticQuasar931",
             productName: "Build an Army",
             productVersion: "1.0.0",
@@ -477,7 +506,7 @@ async function fetchParts(filename, count, startPct, endPct) {
         };
 
         const loaderScript = document.createElement("script");
-        loaderScript.src = BUILD_URL + "/" + LOADER_FILE;
+        loaderScript.src = `${BUILD_URL}/${LOADER_FILE}`;
 
         loaderScript.onload = () => {
             InstallBlurFocusBlocker();
@@ -511,6 +540,7 @@ async function fetchParts(filename, count, startPct, endPct) {
         };
 
         document.body.appendChild(loaderScript);
+
     } catch (err) {
         console.error("Load error:", err);
         progressBarFull.style.width = "100%";
